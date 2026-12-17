@@ -36,7 +36,7 @@ header .wrap{display:flex;align-items:center;justify-content:space-between;gap:1
 </style>
 <header><div class="wrap">
   <div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="9" width="38" height="22" rx="5" fill="var(--plate)" stroke="#111" stroke-width="2"/><rect x="2" y="10" width="8" height="20" rx="3" fill="#0b3fa8"/><circle cx="25" cy="20" r="6" fill="none" stroke="#111" stroke-width="3"/><circle cx="25" cy="20" r="2" fill="var(--red)"/></svg><div><h1>VIGIE</h1><small>Alerte plaques · liste perso</small></div></div>
-  <div class="top"><span class="pill" id="cnt" aria-live="polite">0 / 100</span><button id="help" aria-label="Revoir le tutoriel">?</button></div>
+  <div class="top"><span class="pill" id="cnt" aria-live="polite">0 / 100</span><button id="help" aria-label="Guide d'utilisation">?</button></div>
 </div></header>
 
 <style>
@@ -185,6 +185,7 @@ textarea{width:100%;margin-top:10px;border:1px solid var(--line);border-radius:1
     <div class="row"><button id="exp">Copier le code de sauvegarde</button><button id="imp">Restaurer depuis un code</button></div>
     <textarea id="code" rows="3" aria-label="Code de sauvegarde" placeholder="Colle ici ton code de sauvegarde" hidden></textarea>
     <p class="hint" id="bMsg" aria-live="polite"></p></div>
+  <button id="toGuide" style="width:100%;margin:14px 0 4px">Ouvrir le guide complet</button>
   <h3 style="margin:18px 0 10px;font-size:20px">Comment ça marche</h3>
   <div class="feat" id="feat"></div>
   <div class="card" style="margin-top:12px">
@@ -193,10 +194,37 @@ textarea{width:100%;margin-top:10px;border:1px solid var(--line);border-radius:1
   </div>
   <p style="color:var(--mut);font-size:14px">Garde les yeux sur la route : pas de manipulation en roulant. Lecture moins fiable de nuit, sous la pluie et à grande vitesse. Usage strictement personnel.</p>
   <button id="wipe">Tout effacer</button>
-  <p style="font-size:14px"><a href="confidentialite.html" style="color:var(--blue)">Politique de confidentialité</a> · Vigie v0.7</p>
+  <p style="font-size:14px"><a href="confidentialite.html" style="color:var(--blue)">Politique de confidentialité</a> · Vigie v0.8</p>
 </section>
 </main>
 
+<style>
+#guide .quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px}
+#guide .quick div{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:12px}
+#guide .quick b{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;margin-bottom:6px}
+#guide .quick span{display:block;font-size:14px;color:var(--mut)}
+#guide details{background:var(--pan);border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+#guide summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:0 16px;font-weight:750}
+#guide summary::-webkit-details-marker{display:none}
+#guide summary::after{content:"+";font-size:22px;color:var(--mut)}
+#guide details[open] summary::after{content:"–"}
+#guide details>div{padding:0 16px 14px;color:var(--mut)}
+#guide details ul{margin:0;padding-left:18px}#guide details li{margin:4px 0}
+#guide details b{color:var(--ink)}
+.gbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.gbar button{flex:1 1 160px}
+</style>
+<section class="screen" id="guide">
+  <div class="head"><h2>Guide</h2><p>Tout ce que Vigie sait faire, et comment t'en servir.</p></div>
+  <div class="gbar"><button class="go" id="gTuto">Revoir le tutoriel</button><button id="gBack">Retour</button></div>
+  <h3 style="margin:0 0 10px;font-size:18px">Démarrage en 4 étapes</h3>
+  <div class="quick">
+    <div><b>1</b>Ajoute une plaque<span>Onglet Ma liste.</span></div>
+    <div><b>2</b>Fixe le téléphone<span>Support au pare-brise, caméra vers la route.</span></div>
+    <div><b>3</b>Appuie sur le bouton bleu<span>Onglet Route.</span></div>
+    <div><b>4</b>Roule<span>Vigie t'alerte si une plaque de ta liste passe.</span></div>
+  </div>
+  <div id="gList"></div>
+</section>
 <style>
 nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--pan) 92%,transparent);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:10}
 nav button{flex:0 1 160px;background:none;border-radius:0;display:grid;justify-items:center;gap:2px;padding:8px 0;min-height:64px;color:var(--mut);font-size:13px}
@@ -325,8 +353,26 @@ $('imp').addEventListener('click',()=>{if(!cfg.premium){$('bMsg').textContent='R
     arr.forEach(p=>{const c=clean(String(p.c||''));if(valid(c)&&!list.some(q=>q.c===c)&&list.length<MAX){list.push({c,n:String(p.n||'').slice(0,60),t:+p.t||Date.now()});n++}});
     save();load();draw();t.hidden=true;$('bMsg').textContent=n+' plaque(s) ajoutée(s).'}catch(e){$('bMsg').textContent='Code invalide.'}});
 /* ---------- onglets ---------- */
+
+const GUIDE=[
+ ['Ce que fait Vigie',['Vigie filme la route et lit <b>toutes les plaques</b> visibles, sans que tu aies à viser.','Si une plaque de <b>ta liste</b> apparaît, il t\'alerte tout de suite.','Rien n\'est enregistré : ni photo, ni lieu, ni heure, ni plaque hors liste.']],
+ ['Ajouter et gérer tes plaques',['Onglet <b>Ma liste</b> : tape la plaque (AB-123-CD ou ancien format 1234-AB-56) et une note si tu veux.','<b>Ajout rapide</b> : une plaque vient d\'être lue ? Le bouton « + Ajouter » sous la caméra la met dans ta liste. À l\'arrêt ou par un passager.','Appuie sur une note pour la modifier, sur la poubelle pour supprimer.','La <b>recherche</b> apparaît dès 6 plaques.']],
+ ['Lancer la surveillance',['Onglet <b>Route</b> → bouton bleu. Le rouge l\'arrête.','Choisis la caméra dans la liste : caméra du téléphone ou <b>caméra externe</b> (Premium).','Les cadres bleus montrent les plaques lues, le cadre rouge une plaque de ta liste.','Pour tester sans rouler : « Tester avec une vidéo ou une photo ».']],
+ ['Les alertes',['Écran rouge, 3 bips, vibration.','<b>Annonce vocale</b> (Premium) : la plaque et ta note lues à voix haute.','<b>Fermeture automatique</b> après 8 s : pas besoin de toucher l\'écran.','Une seule alerte par minute pour la même plaque.']],
+ ['Fiabilité de la lecture',['<b>Mode sûr</b> : alerte seulement si la plaque est lue 2 fois de suite. Moins de fausses alertes.','<b>Tolérance d\'1 caractère</b> : alerte même si un caractère est mal lu. Plus d\'alertes, un peu plus d\'erreurs.','Conseils : pare-brise propre, support stable, distance de moins de 15 m. La nuit, la pluie et la grande vitesse réduisent la lecture.']],
+ ['Démarrage et arrêt auto (Premium)',['Quand tu roules depuis 15 s, Vigie propose de lancer la surveillance.','Après 3 min à l\'arrêt, il propose de l\'arrêter.','Utilise la vitesse GPS. Aucune position n\'est gardée.']],
+ ['Écran discret',['Écran noir pendant la surveillance : pas d\'éblouissement la nuit.','Touche l\'écran pour le réafficher 15 s. Les alertes passent toujours.']],
+ ['Arrière-plan (Premium, Android)',['Active « Surveillance en arrière-plan » dans Réglages.','Lance la surveillance, puis quitte l\'app : Vigie continue. Une notification « Vigie surveille » reste affichée, avec un bouton Arrêter.','Les alertes arrivent en notification, avec vibration et voix.']],
+ ['Suppression des plaques',['<b>Automatique</b> : après 30 jours, 90 jours, 180 jours ou 1 an.','<b>Manuelle</b> : les plaques restent jusqu\'à ce que tu les supprimes.','Réglage dans Ma liste. « Tout effacer » dans Réglages vide toute la liste.']],
+ ['Changer de téléphone (Premium)',['Réglages → <b>Copier le code de sauvegarde</b>.','Sur le nouveau téléphone : <b>Restaurer depuis un code</b> et colle-le.']],
+ ['Gratuit ou Premium',['<b>Gratuit</b> : 5 plaques, alertes écran/son/vibration, écran discret. Une pub au lancement et une petite bannière hors de l\'écran Route. Jamais de pub pendant la conduite.','<b>Premium 4,99 € à vie</b> : 100 plaques, voix, démarrage auto, caméra externe, arrière-plan, sauvegarde, aucune pub.']],
+ ['Sécurité et bon usage',['Ne manipule pas le téléphone en conduisant : prépare tout à l\'arrêt.','Usage strictement personnel. N\'ajoute pas de plaques pour surveiller une personne.']]];
+$('gList').innerHTML=GUIDE.map(([t,l],i)=>`<details${i?'':' open'}><summary>${t}</summary><div><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul></div></details>`).join('');
 const tabs=['route','liste','info'];
-tabs.forEach(t=>$('t-'+t).addEventListener('click',()=>{tabs.forEach(u=>{$(u).classList.toggle('on',u===t);$('t-'+u).setAttribute('aria-selected',u===t)});scrollTo(0,0)}));
+let prevTab='route';
+const showScreen=t=>{['route','liste','info','guide'].forEach(u=>{$(u).classList.toggle('on',u===t);if($('t-'+u))$('t-'+u).setAttribute('aria-selected',u===t)});scrollTo(0,0)};
+tabs.forEach(t=>$('t-'+t).addEventListener('click',()=>{prevTab=t;showScreen(t)}));
+$('gBack').addEventListener('click',()=>{showScreen(prevTab);tab=prevTab;adSync()});
 
 /* ---------- correspondance tolérante ---------- */
 const toL={'0':'D','1':'L','2':'Z','4':'A','5':'S','6':'G','8':'B'},toD={'O':'0','D':'0','Q':'0','I':'1','L':'1','Z':'2','A':'4','S':'5','G':'6','B':'8','T':'7'};
@@ -513,7 +559,7 @@ const openT=()=>{si=0;$('tuto').classList.add('on');show()};
 const closeT=()=>{$('tuto').classList.remove('on');try{localStorage.setItem('vigie_tuto','1')}catch(e){}adSync()};
 $('next').addEventListener('click',()=>{if(si<steps.length-1){si++;show()}else closeT()});
 $('prev').addEventListener('click',()=>{if(si){si--;show()}});
-$('skip').addEventListener('click',closeT);$('help').addEventListener('click',openT);
+$('skip').addEventListener('click',closeT);$('help').addEventListener('click',()=>{showScreen('guide');tab='guide';adSync()});$('gTuto').addEventListener('click',openT);$('toGuide').addEventListener('click',()=>$('help').click());
 addEventListener('keydown',e=>{if(!$('tuto').classList.contains('on'))return;if(e.key==='Escape')closeT();if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
 let seenT=null;try{seenT=localStorage.getItem('vigie_tuto')}catch(e){}
 if(!seenT)openT();else launchAd();
