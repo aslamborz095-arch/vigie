@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vigie</title>
+<meta name="claude:search" content="Application de caméra embarquée qui lit toutes les plaques d'immatriculation filmées et déclenche une alerte quand une plaque de la liste personnelle réapparaît. On ajoute ses plaques avec une note, on choisit la caméra du téléphone ou une caméra externe, ou une vidéo de test. Interface sombre de tableau de bord avec affichage tête haute, cadres de détection et alerte rouge plein écran. Proche d'une dashcam ou d'un lecteur de plaques personnel, sans historique ni localisation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0f3,#0a0b0d);--pan:light-dark(#fff,#15171b);--pan2:light-dark(#e4e7ec,#1d2025);--ink:light-dark(#0d0f12,#f3f4f6);--mut:light-dark(#5a606a,#8d939c);--line:light-dark(#d5d9df,#272a30);--blue:light-dark(#0b3fa8,#2f6bff);--red:#e4002b;--plate:#fbfbf8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-stretch:125%;font-weight:850;line-height:1.05;margin:0}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:12px;border:0;padding:0 18px;font-weight:750;cursor:pointer;background:var(--pan2)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+.plate{display:inline-flex;align-items:stretch;background:var(--plate);color:#111;border:2px solid #111;border-radius:6px;font-weight:850;font-stretch:115%;letter-spacing:.05em;overflow:hidden;white-space:nowrap}
+.plate i{background:#0b3fa8;width:13px}.plate b{padding:1px 10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding-top:env(safe-area-inset-top)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:14px}
+.logo{display:flex;align-items:center;gap:10px}
+.logo svg{width:38px;height:38px}
+.logo h1{font-size:26px;letter-spacing:.08em}
+.logo small{display:block;color:var(--mut);font-size:13px;letter-spacing:0}
+.top{display:flex;gap:8px;align-items:center}
+.pill{background:var(--pan);border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:14px;font-weight:700}
+#help{width:44px;padding:0;border-radius:50%;background:var(--pan);border:1px solid var(--line);font-size:18px}
+</style>
+<header><div class="wrap">
+  <div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="9" width="38" height="22" rx="5" fill="var(--plate)" stroke="#111" stroke-width="2"/><rect x="2" y="10" width="8" height="20" rx="3" fill="#0b3fa8"/><circle cx="25" cy="20" r="6" fill="none" stroke="#111" stroke-width="3"/><circle cx="25" cy="20" r="2" fill="var(--red)"/></svg><div><h1>VIGIE</h1><small>Alerte plaques · liste perso</small></div></div>
+  <div class="top"><span class="pill" id="cnt" aria-live="polite">0 / 100</span><button id="help" aria-label="Revoir le tutoriel">?</button></div>
+</div></header>
+
+<style>
+.screen{display:none}.screen.on{display:block}
+.stage{position:relative;background:#050607;border-radius:20px;overflow:hidden;aspect-ratio:16/10;box-shadow:0 20px 50px -20px rgba(0,0,0,.6)}
+@media(max-width:600px){.stage{aspect-ratio:3/4;border-radius:16px}}
+#vid,#ov,#road{position:absolute;inset:0;width:100%;height:100%}
+#vid{object-fit:cover}
+#road{display:block}
+.hud{position:absolute;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.hud.t{top:12px}.hud.b{bottom:12px;align-items:flex-end}
+.chip{background:rgba(10,11,13,.72);backdrop-filter:blur(6px);color:#f3f4f6;border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:#8d939c}
+.live .dot{background:var(--red);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+.corner{position:absolute;width:34px;height:34px;border:3px solid rgba(255,255,255,.55);pointer-events:none}
+.c1{top:46px;left:14px;border-right:0;border-bottom:0;border-radius:8px 0 0 0}.c2{top:46px;right:14px;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.c3{bottom:52px;left:14px;border-right:0;border-top:0;border-radius:0 0 0 8px}.c4{bottom:52px;right:14px;border-left:0;border-top:0;border-radius:0 0 8px 0}
+#lastp .plate{font-size:15px}
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;margin:16px 0}
+#start{width:84px;height:84px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;padding:0;box-shadow:0 0 0 6px color-mix(in srgb,var(--blue) 25%,transparent)}
+#start svg{width:34px;height:34px}
+#start.stop{background:var(--red);box-shadow:0 0 0 6px color-mix(in srgb,var(--red) 25%,transparent)}
+.ctl .side{display:grid;gap:8px}
+.ctl h2{font-size:22px}
+.ctl p{margin:0;color:var(--mut);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row>*{flex:1 1 200px}
+select{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--pan)}
+.file{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:12px;background:var(--pan);border:1px solid var(--line);font-weight:750;cursor:pointer;padding:0 14px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats div{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.stats b{display:block;font-size:24px;font-stretch:115%}
+.stats span{color:var(--mut);font-size:13px}
+</style>
+<main class="wrap">
+<section class="screen on" id="route">
+  <div class="stage">
+    <svg id="road" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1630"/><stop offset=".55" stop-color="#1a2342"/><stop offset=".56" stop-color="#121418"/><stop offset="1" stop-color="#050607"/></linearGradient><radialGradient id="glow" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="#e4002b" stop-opacity=".55"/><stop offset="1" stop-color="#e4002b" stop-opacity="0"/></radialGradient></defs>
+      <rect width="400" height="300" fill="url(#sky)"/>
+      <polygon points="182,165 218,165 400,300 0,300" fill="#1b1d22"/>
+      <g fill="#f3f4f6" opacity=".8"><polygon points="199,170 201,170 203,190 197,190"/><polygon points="196,205 204,205 208,240 192,240"/><polygon points="190,260 210,260 216,300 184,300"/></g>
+      <ellipse cx="200" cy="205" rx="90" ry="40" fill="url(#glow)"/>
+      <g transform="translate(150 168)"><path d="M8 40 Q10 14 30 10 L70 10 Q90 14 92 40 L92 58 L8 58Z" fill="#2a2e36"/><rect x="18" y="16" width="64" height="18" rx="4" fill="#0c0e12"/><rect x="10" y="40" width="16" height="7" rx="2" fill="#e4002b"/><rect x="74" y="40" width="16" height="7" rx="2" fill="#e4002b"/><rect x="34" y="44" width="32" height="10" rx="1.5" fill="#fbfbf8" stroke="#111"/><rect x="34.5" y="44.5" width="3.5" height="9" fill="#0b3fa8"/><rect x="30" y="40" width="40" height="18" rx="3" fill="none" stroke="#2f6bff" stroke-width="2"/></g>
+    </svg>
+    <video id="vid" playsinline muted hidden></video>
+    <canvas id="ov"></canvas>
+    <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+    <div class="hud t"><span class="chip" id="state"><i class="dot"></i><span>En veille</span></span><span class="chip" id="eng">Moteur…</span></div>
+    <div class="hud b"><span class="chip" id="src">Caméra du téléphone</span><span id="lastp"></span></div>
+  </div>
+
+  <div class="ctl">
+    <button id="start" aria-label="Démarrer la caméra"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+    <div class="side"><h2 id="ctlT">Prêt à rouler</h2><p id="st">Toute l'image filmée est analysée, pas besoin de viser.</p></div>
+  </div>
+  <div class="row">
+    <select id="cam" aria-label="Caméra"><option value="">Caméra arrière du téléphone</option></select>
+    <label class="file">Tester avec une vidéo ou une photo<input id="file" type="file" accept="video/*,image/*" hidden></label>
+  </div>
+  <button id="quick" hidden style="width:100%;margin-top:8px;background:var(--pan);border:1px dashed var(--line)"></button>
+  <div class="stats" style="margin-top:12px">
+    <div><b id="sP">0</b><span>plaques lues</span></div>
+    <div><b id="sA">0</b><span>alertes</span></div>
+    <div><b id="sM">–</b><span>ms par image</span></div>
+  </div>
+</section>
+
+<style>
+.head{padding:8px 0 14px}
+.head h2{font-size:clamp(30px,6vw,44px)}
+.head p{margin:6px 0 0;color:var(--mut)}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.card h3{font-size:16px;margin-bottom:10px;font-stretch:110%}
+form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;gap:8px}
+@media(max-width:600px){form{grid-template-columns:minmax(0,1fr)}}
+input[type=text]{min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--bg)}
+#plate{text-transform:uppercase;font-weight:850;letter-spacing:.08em;font-stretch:115%}
+.go{background:var(--blue);color:#fff}
+.msg{color:var(--red);min-height:1.4em;font-size:14px;margin-top:6px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--pan2);border-radius:12px;padding:4px;gap:4px}
+.seg button{background:none;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--pan);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{min-height:40px;border:1px solid var(--line);background:none;border-radius:99px;padding:0 14px}
+.chips button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.hint{color:var(--mut);font-size:13px;margin:10px 0 0}
+#ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+#ul li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+#ul .plate{font-size:18px}
+#ul .n{font-size:14px}#ul .n small{display:block;color:var(--mut)}
+#ul .ed{width:auto;min-height:0;padding:0;color:var(--ink);font-weight:400;text-align:start;text-decoration:underline dotted var(--mut);text-underline-offset:3px}
+#ul button{background:none;color:var(--red);width:44px;padding:0}
+.empty{color:var(--mut);text-align:center;padding:28px 10px;border:2px dashed var(--line);border-radius:14px}
+</style>
+<section class="screen" id="liste">
+  <div class="head"><h2>Ma liste</h2><p id="lHead">Jusqu'à 100 plaques. Elles restent sur ce téléphone.</p></div>
+  <div class="card">
+    <form id="add">
+      <input type="text" id="plate" placeholder="AB-123-CD" maxlength="10" autocomplete="off" aria-label="Plaque">
+      <input type="text" id="note" placeholder="Note (ex. m'a collé sur l'A10)" maxlength="60" autocomplete="off" aria-label="Note">
+      <button class="go">Ajouter</button>
+    </form>
+    <div class="msg" id="msg" aria-live="polite"></div>
+  </div>
+  <div class="card">
+    <h3>Suppression des plaques</h3>
+    <div class="seg"><button id="m-auto" aria-pressed="true">Automatique</button><button id="m-man" aria-pressed="false">Manuelle</button></div>
+    <div class="chips" id="days"><button data-d="30">30 jours</button><button data-d="90">90 jours</button><button data-d="180">180 jours</button><button data-d="365">1 an</button></div>
+    <p class="hint" id="delHint"></p>
+  </div>
+  <input type="text" id="q" placeholder="Rechercher une plaque ou une note" aria-label="Rechercher" autocomplete="off" style="width:100%;margin-bottom:10px">
+  <ul id="ul"></ul>
+</section>
+
+<style>
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.feat div{background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
+.feat svg{width:40px;height:40px;padding:8px;border-radius:12px;background:color-mix(in srgb,var(--blue) 18%,transparent);stroke:var(--blue)}
+.feat b{display:block}.feat span{color:var(--mut);font-size:14px}
+.tg{display:grid;gap:4px}
+.tg label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-top:1px solid var(--line);padding-top:4px}
+.tg label:first-child{border-top:0}
+.pb{font-style:normal;font-size:11px;font-weight:800;background:linear-gradient(90deg,#f5c84b,#e9a92a);color:#3a2600;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+.sw:disabled{opacity:.45;cursor:not-allowed}
+.tg small{display:block;color:var(--mut);font-size:13px}
+.sw{appearance:none;width:52px;height:30px;border-radius:99px;background:var(--pan2);border:1px solid var(--line);position:relative;flex:none;cursor:pointer;margin:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .15s}
+.sw:checked{background:var(--blue);border-color:var(--blue)}.sw:checked::after{left:25px}
+textarea{width:100%;margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);font:14px/1.4 ui-monospace,monospace;color:var(--ink)}
+#wipe{background:none;color:var(--red);border:1px solid var(--line);margin-top:6px}
+</style>
+<section class="screen" id="info">
+  <div class="head"><h2>Réglages</h2><p>Alerte, fiabilité, sauvegarde.</p></div>
+  <div class="card" id="premCard" style="background:linear-gradient(135deg,#0b3fa8,#061a4a);color:#fff;border:0">
+    <h3 style="font-size:22px">Vigie Premium</h3>
+    <ul style="margin:8px 0 14px;padding-left:18px;line-height:1.7"><li>100 plaques au lieu de 5</li><li>Annonce vocale et démarrage/arrêt auto</li><li>Caméras externes et sauvegarde</li><li>Fonctionne en arrière-plan (app Android)</li><li>Aucune publicité</li></ul>
+    <button id="buy" style="width:100%;background:#fff;color:#0b3fa8;min-height:52px;font-size:17px">Passer Premium · 4,99 € à vie</button>
+    <p id="buyMsg" style="margin:10px 0 0;font-size:13px;opacity:.85"></p>
+    <label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;opacity:.9"><input type="checkbox" id="demo"> Mode démo Premium (test, version web)</label>
+  </div>
+  <div class="card"><h3>Alerte</h3><div class="tg" id="tg"></div></div>
+  <div class="card"><h3>Sauvegarde de la liste <em class="pb">Premium</em></h3>
+    <p class="hint" style="margin:0 0 10px">Pour changer de téléphone : copie le code, puis colle-le sur le nouveau.</p>
+    <div class="row"><button id="exp">Copier le code de sauvegarde</button><button id="imp">Restaurer depuis un code</button></div>
+    <textarea id="code" rows="3" aria-label="Code de sauvegarde" placeholder="Colle ici ton code de sauvegarde" hidden></textarea>
+    <p class="hint" id="bMsg" aria-live="polite"></p></div>
+  <h3 style="margin:18px 0 10px;font-size:20px">Comment ça marche</h3>
+  <div class="feat" id="feat"></div>
+  <div class="card" style="margin-top:12px">
+    <h3>Caméra externe</h3>
+    <p style="margin:0;color:var(--mut)">Branche une webcam USB-C sur le téléphone (si ton modèle le gère) ou utilise Vigie sur une tablette ou un ordinateur avec webcam. Elle apparaît dans la liste des caméras de l'écran Route. Les dashcams Wi-Fi demandent l'app Android native (étape suivante).</p>
+  </div>
+  <p style="color:var(--mut);font-size:14px">Garde les yeux sur la route : pas de manipulation en roulant. Lecture moins fiable de nuit, sous la pluie et à grande vitesse. Usage strictement personnel.</p>
+  <button id="wipe">Tout effacer</button>
+  <p style="font-size:14px"><a href="confidentialite.html" style="color:var(--blue)">Politique de confidentialité</a> · Vigie v0.7</p>
+</section>
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--pan) 92%,transparent);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:10}
+nav button{flex:0 1 160px;background:none;border-radius:0;display:grid;justify-items:center;gap:2px;padding:8px 0;min-height:64px;color:var(--mut);font-size:13px}
+nav svg{width:24px;height:24px}
+nav button[aria-selected=true]{color:var(--blue)}
+#alert{position:fixed;inset:0;background:var(--red);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:40;text-align:center;padding:24px}
+#alert.on{display:flex;animation:pulse .6s ease-in-out 4}
+#alert svg{width:72px;height:72px}
+#alert h2{font-size:clamp(44px,12vw,72px);letter-spacing:.04em}
+#alert .plate{font-size:clamp(28px,8vw,44px);border-width:3px}
+#alert p{font-size:20px;max-width:30ch;margin:0}
+#alert button{background:#fff;color:var(--red);min-width:220px;min-height:56px;font-size:18px}
+@keyframes pulse{50%{background:#8f001b}}
+#tuto{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}
+#tuto.on{display:flex}
+#tuto .box{background:var(--pan);border-radius:22px;max-width:440px;width:100%;overflow:hidden;border:1px solid var(--line)}
+#tuto .pic{background:radial-gradient(circle at 50% 120%,#2f6bff,#0b3fa8 60%,#061a4a);color:#fff;height:180px;display:grid;place-items:center}
+#tuto .pic svg{width:110px;height:110px}
+#tuto .txt{padding:20px 22px 6px}
+#tuto h2{font-size:28px;margin-bottom:8px}
+#tuto p{margin:0;color:var(--mut)}
+#tuto .dots{display:flex;gap:6px;justify-content:center;padding:14px}
+#tuto .dots i{width:8px;height:8px;border-radius:4px;background:var(--line);transition:width .2s}
+#tuto .dots i.a{background:var(--blue);width:24px}
+#tuto .nav{display:flex;gap:8px;padding:0 22px 22px}
+#tuto .nav button{flex:1}
+#skip{background:none;color:var(--mut)}
+</style>
+<nav role="tablist">
+  <button role="tab" id="t-route" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 21L9 3M20 21L15 3M12 6v2M12 12v2M12 18v2"/></svg>Route</button>
+  <button role="tab" id="t-liste" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 7v10M10 12h8"/></svg>Ma liste</button>
+  <button role="tab" id="t-info" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Réglages</button>
+</nav>
+<div id="alert" role="alertdialog" aria-live="assertive"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><h2>ATTENTION</h2><span class="plate" id="aPlate"><i></i><b></b></span><p id="aNote"></p><button id="ok">Vu</button></div>
+<div id="tuto" role="dialog" aria-modal="true" aria-labelledby="tT"><div class="box"><div class="pic" id="tP"></div><div class="txt"><h2 id="tT"></h2><p id="tD"></p></div><div class="dots" id="tDots"></div><div class="nav"><button id="skip">Passer</button><button id="prev">Retour</button><button class="go" id="next">Suivant</button></div></div></div>
+<style>
+#ask{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));max-width:520px;margin:0 auto;background:var(--pan);border:1px solid var(--line);border-radius:18px;padding:14px;z-index:35;box-shadow:0 20px 40px -10px rgba(0,0,0,.5);display:none;gap:10px}
+#ask.on{display:grid}
+#ask b{font-size:18px;font-stretch:115%}
+#ask .row button{flex:1 1 120px}
+#dim{position:fixed;inset:0;background:#000;color:#6b7078;z-index:25;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;font-size:15px}
+#dim.on{display:flex}
+#dim i{width:12px;height:12px;border-radius:50%;background:var(--red);animation:blink 1.6s infinite}
+</style>
+<div id="ask" role="alertdialog" aria-live="polite"><b id="askT"></b><span id="askD" style="color:var(--mut)"></span><div class="row"><button id="askNo">Non</button><button class="go" id="askYes">Oui</button></div></div>
+<div id="dim"><i></i><span>Vigie surveille</span><span id="dimN"></span><small>Touche l'écran pour l'afficher</small></div>
+<style>
+#ban{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:9;display:none;justify-content:center;padding:6px 12px;background:var(--bg)}
+#ban.on{display:flex}
+#ban div{width:100%;max-width:468px;height:56px;border:1px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--mut);font-size:13px;background:var(--pan)}
+body.ad{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+#launch{position:fixed;inset:0;z-index:45;background:#000;color:#fff;display:none;flex-direction:column}
+#launch.on{display:flex}
+#launch .bar{display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 14px 12px;font-size:13px;color:#aaa}
+#launch .bar button{background:rgba(255,255,255,.12);color:#fff;min-width:110px}
+#launch .ad{flex:1;margin:0 14px 14px;border:1px dashed #444;border-radius:16px;display:grid;place-items:center;text-align:center;color:#888;padding:20px}
+</style>
+<div id="ban" aria-label="Publicité"><div><b style="font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px">Pub</b>Bannière publicitaire (AdMob dans l'app)</div></div>
+<div id="launch" role="dialog" aria-label="Publicité"><div class="bar"><span>Publicité</span><button id="lClose" disabled>5</button></div><div class="ad"><div><b style="font-size:20px;color:#ccc">Espace publicitaire</b><br>Publicité plein écran au lancement (AdMob dans l'app Android).<br><br>Pas de pub avec Vigie Premium.</div></div></div>
+<canvas id="cv" hidden></canvas>
+
+<script src="lib/tesseract.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), KEY='vigie_v1', DAY=864e5;let MAX=100;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ic=(d,w)=>`<svg viewBox="0 0 24 24" fill="none" stroke="${w||'currentColor'}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I={car:'<path d="M3 13l2-5a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 5v4H3z"/><circle cx="7" cy="17" r="1.5"/><circle cx="17" cy="17" r="1.5"/>',plate:'<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 7v10M10 12h8"/>',bin:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',phone:'<rect x="7" y="2" width="10" height="20" rx="2"/><circle cx="12" cy="7" r="2"/>',warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',cam:'<rect x="2" y="7" width="15" height="11" rx="2"/><path d="M17 11l5-3v9l-5-3"/>'};
+
+/* ---------- réglages + liste ---------- */
+let list=[],cfg={mode:'auto',days:90,cam:'',voice:true,autoclose:true,sure:true,tol:true,motion:false,dim:false,premium:false};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('vigie_cfg')||'{}'))}catch(e){}
+const PREM=['voice','motion'],FREE_MAX=5;MAX=cfg.premium?100:FREE_MAX;
+const saveCfg=()=>{try{localStorage.setItem('vigie_cfg',JSON.stringify(cfg))}catch(e){}};
+const load=()=>{try{list=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){list=[]}if(cfg.mode==='auto')list=list.filter(p=>Date.now()-p.t<cfg.days*DAY);save()};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(list))}catch(e){}};
+const clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,'');
+const fmt=c=>/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(c)?c.slice(0,2)+'-'+c.slice(2,5)+'-'+c.slice(5):c;
+const valid=c=>/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(c)||/^\d{1,4}[A-Z]{1,3}\d{2}$/.test(c);
+const plateHTML=c=>`<span class="plate"><i></i><b>${esc(fmt(c))}</b></span>`;
+const dLabel=d=>d>=365?'1 an':d+' jours';
+function draw(){
+  const q=clean($('q').value),qn=$('q').value.trim().toLowerCase();
+  const shown=list.map((p,i)=>[p,i]).filter(([p])=>!qn||p.c.includes(q)&&q||(p.n||'').toLowerCase().includes(qn));
+  $('q').style.display=list.length>5?'block':'none';
+  $('ul').innerHTML=!list.length?'<li class="empty" style="display:block">Aucune plaque pour l\'instant.<br>Ajoute la première ci-dessus.</li>':!shown.length?'<li class="empty" style="display:block">Aucun résultat.</li>':shown.map(([p,i])=>`<li>${plateHTML(p.c)}<span class="n"><button class="ed" data-e="${i}" aria-label="Modifier la note">${esc(p.n||'Ajouter une note')}</button><small>${cfg.mode==='auto'?'Expire dans '+Math.max(1,Math.ceil(cfg.days-(Date.now()-p.t)/DAY))+' j':'Gardée jusqu\'à suppression'}</small></span><button data-i="${i}" aria-label="Supprimer ${esc(fmt(p.c))}">${ic(I.bin)}</button></li>`).join('');
+  $('cnt').textContent=list.length+' / '+MAX;
+  $('m-auto').setAttribute('aria-pressed',cfg.mode==='auto');$('m-man').setAttribute('aria-pressed',cfg.mode==='manual');
+  $('days').style.display=cfg.mode==='auto'?'flex':'none';
+  [...$('days').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.d===cfg.days));
+  $('delHint').textContent=cfg.mode==='auto'?'Chaque plaque disparaît seule après '+dLabel(cfg.days)+'. Changer pour une durée plus courte supprime les plaques plus anciennes.':'Les plaques restent jusqu\'à ce que tu les supprimes.';
+}
+$('add').addEventListener('submit',e=>{
+  e.preventDefault();const c=clean($('plate').value),n=$('note').value.trim().slice(0,60);
+  if(!valid(c))return $('msg').textContent='Format attendu : AB-123-CD (ou ancien 1234-AB-56).';
+  if(list.some(p=>p.c===c))return $('msg').textContent='Plaque déjà dans la liste.';
+  if(list.length>=MAX)return $('msg').textContent=(cfg.premium?'Liste pleine (100). Supprime une plaque.':'Version gratuite : 5 plaques max. Passe Premium pour en avoir 100.');
+  list.unshift({c,n,t:Date.now()});save();draw();$('plate').value=$('note').value='';$('msg').textContent='';
+});
+$('ul').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.e!==undefined){const i=+b.dataset.e,inp=document.createElement('input');inp.type='text';inp.maxLength=60;inp.value=list[i].n||'';inp.setAttribute('aria-label','Note');inp.style.width='100%';
+    b.replaceWith(inp);inp.focus();inp.select();const done=()=>{list[i].n=inp.value.trim().slice(0,60);save();draw()};inp.addEventListener('blur',done);inp.addEventListener('keydown',k=>{if(k.key==='Enter')inp.blur();if(k.key==='Escape'){inp.value=list[i].n||'';inp.blur()}});return}
+  list.splice(+b.dataset.i,1);save();draw()});
+$('q').addEventListener('input',draw);
+$('m-auto').addEventListener('click',()=>{cfg.mode='auto';saveCfg();load();draw()});
+$('m-man').addEventListener('click',()=>{cfg.mode='manual';saveCfg();draw()});
+$('days').addEventListener('click',e=>{const d=+e.target.dataset.d;if(d){cfg.days=d;saveCfg();load();draw()}});
+$('wipe').addEventListener('click',()=>{list=[];save();draw();$('wipe').textContent='Liste effacée'});
+
+$('feat').innerHTML=[[I.eye,'Lit toute l\'image','Toutes les plaques filmées sont lues, pas besoin de cadrer.'],[I.warn,'Alerte immédiate','Écran rouge, bips et vibration si une plaque de ta liste passe.'],[I.shield,'Rien n\'est gardé','Ni photo, ni lieu, ni heure, ni plaques hors liste.'],[I.phone,'100 % sur le téléphone','Lecture hors ligne, aucun envoi sur internet. Pause auto si l\'app passe en arrière-plan.']].map(([i,t,d])=>`<div>${ic(i)}<p style="margin:0"><b>${t}</b><span>${d}</span></p></div>`).join('');
+
+const TG=[['voice','Annonce vocale','Lit la plaque et ta note à voix haute.'],['autoclose','Fermeture automatique','L\'alerte se ferme seule après 8 s : pas besoin de toucher l\'écran.'],['sure','Mode sûr','Alerte seulement si la plaque est lue 2 fois de suite : moins de fausses alertes.'],['tol','Tolérance d\'1 caractère','Alerte même si un caractère est mal lu : plus d\'alertes, un peu plus d\'erreurs.'],
+ ['motion','Démarrage et arrêt auto','Propose de lancer la surveillance quand tu roules, et de l\'arrêter après 3 min à l\'arrêt. Utilise la vitesse GPS, rien n\'est enregistré.'],
+ ['dim','Écran discret en conduite','Écran noir pendant la surveillance, pour ne pas être ébloui. L\'alerte s\'affiche quand même.']];
+const drawTG=()=>{$('tg').innerHTML=TG.map(([k,t,d])=>{const lock=PREM.includes(k)&&!cfg.premium;return`<label><span><b>${t}${PREM.includes(k)?' <em class="pb">Premium</em>':''}</b><small>${d}</small></span><input type="checkbox" class="sw" id="sw-${k}" ${cfg[k]&&!lock?'checked':''} ${lock?'disabled':''}></label>`}).join('')};drawTG();
+$('tg').addEventListener('change',e=>{const k=e.target.id.slice(3);cfg[k]=e.target.checked;saveCfg();if(k==='motion')motionWatch();if(k==='dim')dimSync()});
+/* ---------- sauvegarde ---------- */
+$('exp').addEventListener('click',async()=>{if(!cfg.premium){$('bMsg').textContent='Sauvegarde : fonction Premium.';return}const code='VIGIE1.'+btoa(unescape(encodeURIComponent(JSON.stringify(list))));
+  try{await navigator.clipboard.writeText(code);$('bMsg').textContent='Code copié ('+list.length+' plaques). Garde-le pour toi.'}catch(e){$('code').hidden=false;$('code').value=code;$('code').select();$('bMsg').textContent='Copie bloquée : sélectionne le code ci-dessus et copie-le.'}});
+$('imp').addEventListener('click',()=>{if(!cfg.premium){$('bMsg').textContent='Restauration : fonction Premium.';return}const t=$('code');if(t.hidden||!t.value.trim()){t.hidden=false;t.value='';t.focus();$('bMsg').textContent='Colle le code, puis appuie de nouveau sur « Restaurer ».';return}
+  try{const v=t.value.trim();if(!v.startsWith('VIGIE1.'))throw 0;const arr=JSON.parse(decodeURIComponent(escape(atob(v.slice(7)))));let n=0;
+    arr.forEach(p=>{const c=clean(String(p.c||''));if(valid(c)&&!list.some(q=>q.c===c)&&list.length<MAX){list.push({c,n:String(p.n||'').slice(0,60),t:+p.t||Date.now()});n++}});
+    save();load();draw();t.hidden=true;$('bMsg').textContent=n+' plaque(s) ajoutée(s).'}catch(e){$('bMsg').textContent='Code invalide.'}});
+/* ---------- onglets ---------- */
+const tabs=['route','liste','info'];
+tabs.forEach(t=>$('t-'+t).addEventListener('click',()=>{tabs.forEach(u=>{$(u).classList.toggle('on',u===t);$('t-'+u).setAttribute('aria-selected',u===t)});scrollTo(0,0)}));
+
+/* ---------- correspondance tolérante ---------- */
+const toL={'0':'D','1':'L','2':'Z','4':'A','5':'S','6':'G','8':'B'},toD={'O':'0','D':'0','Q':'0','I':'1','L':'1','Z':'2','A':'4','S':'5','G':'6','B':'8','T':'7'};
+function candidates(raw){
+  const s=clean(raw),out=new Set();
+  for(let i=0;i+7<=s.length;i++){const w=s.slice(i,i+7).split('').map((ch,k)=>k>=2&&k<=4?(toD[ch]||ch):(toL[ch]||ch)).join('');if(/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(w))out.add(w)}
+  (s.match(/\d{1,4}[A-Z]{1,3}\d{2}/g)||[]).forEach(w=>out.add(w));
+  return [...out];
+}
+const match=x=>list.find(p=>p.c===x||cfg.tol&&near(p.c,x));
+const seen2={};
+function confirmHit(p,still){ // mode sûr : même plaque lue 2 fois en 4 s avant d'alerter
+  if(!cfg.sure||still)return alertFor(p);const n=Date.now();
+  if(seen2[p.c]&&n-seen2[p.c]<4000){delete seen2[p.c];alertFor(p)}else seen2[p.c]=n}
+const near=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i]&&++d>1)return false;return true};
+
+/* ---------- alerte ---------- */
+let ac,lastAlert={},nP=0,nA=0;
+const beep=()=>{try{ac=ac||new AudioContext();[0,.35,.7].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=1100;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.5,ac.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+t+.28);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+.3)})}catch(e){}};
+function alertFor(p){
+  if(Date.now()-(lastAlert[p.c]||0)<60000)return;lastAlert[p.c]=Date.now();$('sA').textContent=++nA;
+  $('aPlate').querySelector('b').textContent=fmt(p.c);$('aNote').textContent=p.n||'';$('alert').classList.add('on');$('ok').focus();
+  beep();
+  if(cfg.voice)try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Attention. Véhicule repéré. '+fmt(p.c).split('').join(' ').replace(/-/g,',')+(p.n?'. '+p.n:''));u.lang='fr-FR';u.rate=1.05;setTimeout(()=>speechSynthesis.speak(u),900)}catch(e){}
+  clearTimeout(alertFor.t);if(cfg.autoclose)alertFor.t=setTimeout(()=>$('alert').classList.remove('on'),8000);
+  try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch(e){}
+}
+$('ok').addEventListener('click',()=>$('alert').classList.remove('on'));
+
+/* ---------- moteur de lecture ---------- */
+let worker,busy=false,running=false,lastRead='';
+$('quick').addEventListener('click',()=>{if(!lastRead||list.some(p=>p.c===lastRead))return;if(list.length>=MAX){$('quick').textContent=cfg.premium?'Liste pleine (100)':'5 plaques max en gratuit · Premium : 100';return}
+  list.unshift({c:lastRead,n:'',t:Date.now()});save();draw();$('quick').textContent='✓ '+fmt(lastRead)+' ajoutée · note modifiable dans Ma liste'});
+const abs=p=>new URL(p,location.href).href;
+(async()=>{
+  try{
+    const N=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1)),sch=Tesseract.createScheduler();
+    await Promise.all(Array.from({length:N},async()=>{const w=await Tesseract.createWorker('eng',1,{workerPath:abs('lib/worker.min.js'),corePath:abs('lib/core'),langPath:abs('lang'),gzip:true,workerBlobURL:false,cacheMethod:'none'});
+      await w.setParameters({tessedit_pageseg_mode:'7'});sch.addWorker(w)}));
+    worker=sch;
+    $('eng').textContent='Moteur prêt';
+  }catch(e){$('eng').textContent=typeof Tesseract==='undefined'?'Aperçu sans moteur':'Moteur indisponible'}
+})();
+
+const cv=$('cv'),ctx=cv.getContext('2d',{willReadFrequently:true}),vid=$('vid'),ov=$('ov'),oc=ov.getContext('2d');
+const sm=document.createElement('canvas'),sx=sm.getContext('2d',{willReadFrequently:true});
+function stretch(c,x){const d=x.getImageData(0,0,c.width,c.height),a=d.data;let mn=255,mx=0;
+  for(let i=0;i<a.length;i+=4){const g=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=g;if(g<mn)mn=g;if(g>mx)mx=g}
+  const k=255/Math.max(1,mx-mn);for(let i=0;i<a.length;i+=4){const g=(a[i]-mn)*k;a[i]=a[i+1]=a[i+2]=g}x.putImageData(d,0,0)}
+function boxes(src,W,H){ // toute l'image : zones claires et allongées = plaques probables
+  const sw=Math.min(560,W),sh=Math.max(1,Math.round(H*sw/W));sm.width=sw;sm.height=sh;sx.drawImage(src,0,0,W,H,0,0,sw,sh);
+  const a=sx.getImageData(0,0,sw,sh).data,n=sw*sh,g=new Uint8Array(n),hist=new Uint32Array(256);
+  for(let i=0;i<n;i++){g[i]=a[i*4]*.3+a[i*4+1]*.59+a[i*4+2]*.11;hist[g[i]]++}
+  let acc=0,t=255;for(;t>0;t--){acc+=hist[t];if(acc>n*.1)break}t=Math.max(t,120);
+  const seen=new Uint8Array(n),out=[],st=[];
+  for(let i=0;i<n;i++){if(seen[i]||g[i]<t)continue;let x0=sw,y0=sh,x1=0,y1=0,c=0;st.push(i);seen[i]=1;
+    while(st.length){const j=st.pop(),x=j%sw,y=j/sw|0;c++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      for(const k of[j-1,j+1,j-sw,j+sw])if(k>=0&&k<n&&!seen[k]&&g[k]>=t&&Math.abs(k%sw-x)<=1){seen[k]=1;st.push(k)}}
+    const w=x1-x0+1,h=y1-y0+1,r=w/h;if(w>=10&&h>=3&&r>=2&&r<=7&&c/(w*h)>.35&&w<sw*.6)out.push({x0,y0,w,h,c})}
+  const f=W/sw;return out.sort((p,q)=>q.c-p.c).slice(0,6).map(b=>({x:Math.max(0,(b.x0-b.w*.08)*f),y:Math.max(0,(b.y0-b.h*.25)*f),w:b.w*1.16*f,h:b.h*1.5*f}));
+}
+function crop(src,b){const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true}),sc=72/b.h;c.width=Math.max(20,Math.min(700,b.w*sc|0));c.height=72;x.drawImage(src,b.x,b.y,b.w,b.h,0,0,c.width,c.height);stretch(c,x);return c}
+let cache=[]; // dernières lectures (positions seulement, < 0,6 s) pour ne pas relire la même plaque immobile
+const iou=(a,b)=>{const x=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)),y=Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)),i=x*y;return i/(a.w*a.h+b.w*b.h-i)};
+function mark(list,W,H){ // cadres de détection, affichés brièvement
+  const r=ov.getBoundingClientRect();ov.width=r.width*devicePixelRatio;ov.height=r.height*devicePixelRatio;
+  const s=Math.max(ov.width/W,ov.height/H),ox=(ov.width-W*s)/2,oy=(ov.height-H*s)/2;oc.clearRect(0,0,ov.width,ov.height);
+  list.forEach(b=>{oc.strokeStyle=b.hit?'#e4002b':'#2f6bff';oc.lineWidth=3*devicePixelRatio;oc.strokeRect(ox+b.x*s,oy+b.y*s,b.w*s,b.h*s)});
+  clearTimeout(mark.t);mark.t=setTimeout(()=>oc.clearRect(0,0,ov.width,ov.height),700);
+}
+async function scan(src,W,H){
+  if(!worker||busy||!W)return;busy=true;const t0=performance.now();
+  try{
+    const now=Date.now();cache=cache.filter(k=>now-k.t<600);
+    const bs=boxes(src,W,H).filter(b=>b.h>=10),found=[];
+    const res=await Promise.all(bs.map(b=>{const k=cache.find(k=>iou(k,b)>.6);return k?Promise.resolve(k.c):worker.addJob('recognize',crop(src,b)).then(r=>{const t=r.data.text||'';const c=candidates(t.replace(/\s+/g,' ')+' '+t.replace(/\s+/g,''));cache.push(Object.assign({},b,{c,t:now}));return c})}));
+    bs.forEach((b,j)=>{const c=res[j];
+      if(c.length){b.hit=c.some(x=>match(x));found.push(b);c.forEach(x=>{nP++;$('lastp').innerHTML=plateHTML(x);if(!list.some(p=>p.c===x)){lastRead=x;$('quick').hidden=false;$('quick').textContent='+ Ajouter '+fmt(x)+' à ma liste'};const p=match(x);if(p)confirmHit(p,src instanceof HTMLImageElement)})}});
+    mark(found,W,H);$('sP').textContent=nP;$('sM').textContent=Math.round(performance.now()-t0);
+  }catch(e){console.error('scan',e)}
+  busy=false;
+}
+function loop(){if(!running)return;if(!document.hidden&&!vid.paused&&vid.readyState>=2&&!busy)scan(vid,vid.videoWidth,vid.videoHeight);setTimeout(loop,busy?15:30)}
+
+/* ---------- caméras (téléphone ou externe) ---------- */
+async function listCams(){
+  try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    $('cam').innerHTML='<option value="">Caméra arrière du téléphone</option>'+ds.map((d,i)=>`<option value="${esc(d.deviceId)}">${esc(d.label||'Caméra '+(i+1))}</option>`).join('');
+    if(ds.some(d=>d.deviceId===cfg.cam))$('cam').value=cfg.cam;
+  }catch(e){}
+}
+navigator.mediaDevices&&navigator.mediaDevices.addEventListener&&navigator.mediaDevices.addEventListener('devicechange',listCams);
+$('cam').addEventListener('change',()=>{if(!cfg.premium&&$('cam').value){$('cam').value='';$('st').textContent='Caméra externe : fonction Premium.';return}cfg.cam=$('cam').value;saveCfg();$('src').textContent=$('cam').selectedOptions[0].textContent;if(stream){stop();startCam()}});
+
+let stream,wake;
+const setUI=on=>{$('start').classList.toggle('stop',on);$('start').setAttribute('aria-label',on?'Arrêter':'Démarrer la caméra');
+  $('start').innerHTML=on?'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>':'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+  $('state').classList.toggle('live',on);$('state').lastElementChild.textContent=on?'Surveillance active':'En veille';$('ctlT').textContent=on?'Surveillance en cours':'Prêt à rouler';$('road').style.display=on?'none':'block';vid.hidden=!on};
+async function startCam(){
+  try{ac=ac||new AudioContext();ac.resume()}catch(e){}
+  if(running){stop();return}
+  try{
+    const v=cfg.cam?{deviceId:{exact:cfg.cam}}:{facingMode:{ideal:'environment'}};
+    stream=await navigator.mediaDevices.getUserMedia({video:Object.assign(v,{width:{ideal:1920},height:{ideal:1080}}),audio:false});
+    vid.srcObject=stream;await vid.play();go();listCams();$('st').textContent='Toute l\'image filmée est analysée, pas besoin de viser.';
+  }catch(e){$('st').textContent='Caméra bloquée ici (aperçu claude.ai). Elle marche dans l\'app installée. En attendant : teste avec une vidéo.'}
+}
+function go(){running=true;setUI(true);dimSync();adSync();try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{})}catch(e){}loop()}
+function stop(){running=false;stream&&stream.getTracks().forEach(t=>t.stop());stream=null;vid.pause();vid.removeAttribute('src');vid.srcObject=null;setUI(false);dimSync();adSync();try{wake&&wake.release()}catch(e){}}
+$('start').addEventListener('click',startCam);
+
+$('file').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;try{ac=ac||new AudioContext();ac.resume()}catch(x){}
+  if(running)stop();const url=URL.createObjectURL(f);
+  if(f.type.startsWith('image/')){
+    const im=new Image();im.onload=async()=>{$('st').textContent='Analyse de la photo…';await scan(im,im.naturalWidth,im.naturalHeight);$('st').textContent='Photo analysée.'};im.src=url;
+  }else{vid.srcObject=null;vid.src=url;vid.loop=true;$('src').textContent='Vidéo de test';await vid.play().catch(()=>{});go()}
+  e.target.value='';
+});
+
+/* ---------- démarrage / arrêt auto (vitesse GPS, rien gardé) ---------- */
+let geo=null,prev=null,movingSince=0,stillSince=0,askedMove=0,askedStop=0,askAct=null;
+function ask(t,d,act){$('askT').textContent=t;$('askD').textContent=d;askAct=act;$('ask').classList.add('on');clearTimeout(ask.t);ask.t=setTimeout(()=>$('ask').classList.remove('on'),20000);
+  if(cfg.voice)try{const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';speechSynthesis.speak(u)}catch(e){}}
+$('askYes').addEventListener('click',()=>{$('ask').classList.remove('on');askAct&&askAct()});
+$('askNo').addEventListener('click',()=>$('ask').classList.remove('on'));
+function onPos(pos){
+  let v=pos.coords.speed;const n=Date.now();if($('st').textContent.includes('GPS'))$('st').textContent='Toute l\'image filmée est analysée, pas besoin de viser.';
+  if((v==null||isNaN(v))&&prev){const R=6371e3,toR=Math.PI/180,a=pos.coords,b=prev.c,dl=(a.latitude-b.latitude)*toR,dn=(a.longitude-b.longitude)*toR,h=Math.sin(dl/2)**2+Math.cos(a.latitude*toR)*Math.cos(b.latitude*toR)*Math.sin(dn/2)**2;v=2*R*Math.asin(Math.sqrt(h))/Math.max(1,(n-prev.t)/1000)}
+  prev={c:{latitude:pos.coords.latitude,longitude:pos.coords.longitude},t:n}; // dernier point seulement, en mémoire
+  if(v==null)return;
+  if(v>4.2){stillSince=0;movingSince=movingSince||n;if(!running&&n-movingSince>15000&&n-askedMove>600000){askedMove=n;ask('Tu roules. Lancer la surveillance ?','Vigie a détecté un déplacement en véhicule.',startCam)}}
+  else if(v<0.8){movingSince=0;stillSince=stillSince||n;if(running&&n-stillSince>180000&&n-askedStop>600000){askedStop=n;ask('À l\'arrêt depuis 3 min. Arrêter la surveillance ?','Pour économiser la batterie.',()=>{if(running)stop()})}}
+}
+function motionWatch(){
+  if(geo!==null){try{navigator.geolocation.clearWatch(geo)}catch(e){}geo=null;prev=null}
+  if(!cfg.motion)return;
+  try{geo=navigator.geolocation.watchPosition(onPos,e=>{if(!prev&&e&&e.code===1)$('st').textContent='Vitesse GPS refusée : démarrage/arrêt auto inactif.'},{enableHighAccuracy:true,maximumAge:5000})}catch(e){}
+}
+/* ---------- écran discret ---------- */
+function dimSync(){$('dim').classList.toggle('on',cfg.dim&&running&&!dimPeek)}
+let dimPeek=false;
+$('dim').addEventListener('click',()=>{dimPeek=true;dimSync();clearTimeout(dimSync.t);dimSync.t=setTimeout(()=>{dimPeek=false;dimSync()},15000)});
+setInterval(()=>{$('dimN').textContent=nP+' plaques lues · '+nA+' alertes'},1000);
+
+/* ---------- premium + publicités (gratuit seulement, jamais pendant la surveillance ni sur l'écran Route) ---------- */
+let tab='route';
+function adSync(){const on=!cfg.premium&&!running&&tab!=='route'&&!$('tuto').classList.contains('on');$('ban').classList.toggle('on',on);document.body.classList.toggle('ad',on)}
+function premSync(){MAX=cfg.premium?100:FREE_MAX;if(!cfg.premium){cfg.voice=false;cfg.motion=false}
+  $('demo').checked=cfg.premium;$('buy').textContent=cfg.premium?'Premium actif ✓':'Passer Premium · 4,99 € à vie';$('buy').disabled=cfg.premium;
+  $('lHead').textContent=cfg.premium?'Jusqu\'à 100 plaques. Elles restent sur ce téléphone.':'Version gratuite : 5 plaques. Premium : 100.';drawTG();draw();adSync();motionWatch()}
+$('buy').addEventListener('click',()=>{$('buyMsg').textContent='L\'achat se fera dans l\'app Android (Google Play). En attendant, active le mode démo pour tester.'});
+$('demo').addEventListener('change',e=>{cfg.premium=e.target.checked;saveCfg();premSync()});
+function launchAd(){if(cfg.premium)return;$('launch').classList.add('on');let n=5;$('lClose').textContent=n;$('lClose').disabled=true;
+  const t=setInterval(()=>{n--;if(n>0){$('lClose').textContent=n}else{clearInterval(t);$('lClose').disabled=false;$('lClose').textContent='Fermer ✕';$('lClose').focus()}},1000)}
+$('lClose').addEventListener('click',()=>{$('launch').classList.remove('on');adSync()});
+tabs.forEach(t=>$('t-'+t).addEventListener('click',()=>{tab=t;adSync()}));
+
+load();draw();listCams();premSync();
+if(cfg.cam)$('src').textContent='Caméra choisie';
+
+/* ---------- tutoriel ---------- */
+const steps=[
+ [I.car,'Bienvenue sur Vigie','Vigie lit les plaques devant toi et te prévient quand une voiture de ta liste réapparaît.'],
+ [I.plate,'Ajoute tes plaques','Onglet « Ma liste » : tape la plaque (AB‑123‑CD) et une note si tu veux. Jusqu\'à 100 plaques.'],
+ [I.bin,'Choisis la suppression','Automatique après 30 jours à 1 an, ou manuelle : tu supprimes toi-même chaque plaque.'],
+ [I.phone,'Fixe la caméra','Téléphone sur un support au pare-brise, ou caméra externe choisie dans la liste. Appuie sur le bouton bleu. Toute l\'image est lue : pas besoin de cadrer.'],
+ [I.warn,'L\'alerte','Plaque de ta liste repérée : écran rouge, bips, vibration et annonce vocale. L\'alerte se ferme seule. Réglages dans l\'onglet « Réglages ».'],
+ [I.plate,'Ajout rapide','Une plaque vient d\'être lue ? Le bouton « + Ajouter » la met dans ta liste en un geste. À faire à l\'arrêt ou par un passager.'],
+ [I.shield,'Rien n\'est gardé','Ni photo, ni lieu, ni heure, ni autres plaques. Tout reste sur ton appareil. Pas de manipulation en roulant.']];
+let si=0;
+const show=()=>{const [i,t,d]=steps[si];$('tP').innerHTML=ic(i,'#fff');$('tT').textContent=t;$('tD').textContent=d;
+  $('tDots').innerHTML=steps.map((_,k)=>`<i class="${k===si?'a':''}"></i>`).join('');
+  $('prev').style.display=si?'':'none';$('skip').style.display=si<steps.length-1?'':'none';$('next').textContent=si<steps.length-1?'Suivant':'C\'est parti';$('next').focus()};
+const openT=()=>{si=0;$('tuto').classList.add('on');show()};
+const closeT=()=>{$('tuto').classList.remove('on');try{localStorage.setItem('vigie_tuto','1')}catch(e){}adSync()};
+$('next').addEventListener('click',()=>{if(si<steps.length-1){si++;show()}else closeT()});
+$('prev').addEventListener('click',()=>{if(si){si--;show()}});
+$('skip').addEventListener('click',closeT);$('help').addEventListener('click',openT);
+addEventListener('keydown',e=>{if(!$('tuto').classList.contains('on'))return;if(e.key==='Escape')closeT();if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
+let seenT=null;try{seenT=localStorage.getItem('vigie_tuto')}catch(e){}
+if(!seenT)openT();else launchAd();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
